@@ -34,6 +34,9 @@ struct IndexOptions {
     bool verify_on_open = false;        // checksum every segment file on open
     std::optional<json::Value> schema;  // used when creating a new index
     bool create_if_missing = true;
+    // Open the last commit for reading only: no lock, no log replay, no
+    // writes. Changes made after the last commit are not visible.
+    bool read_only = false;
 };
 
 // A point-in-time view of the index. Immutable and safe to share between
@@ -100,7 +103,9 @@ public:
     // Adds or replaces (by "id") one document.
     void add(const json::Value& doc);
     // Adds or replaces several documents with a single log sync.
-    void add_batch(const std::vector<json::Value>& docs);
+    // Documents that fail validation are skipped; their positions and
+    // error messages are returned.
+    std::vector<std::pair<std::size_t, std::string>> add_batch(const std::vector<json::Value>& docs);
     // Deletes by id. Returns true if a live document was found.
     bool remove(std::string_view id);
 
@@ -134,6 +139,7 @@ private:
 
     Index(std::string dir, IndexOptions opt);
     void load();
+    void check_writable() const;
     void replay_wal(std::uint64_t from_gen);
     void delete_unreferenced_files();
     void add_locked(const json::Value& doc, bool log);

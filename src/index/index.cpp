@@ -121,7 +121,12 @@ std::unique_ptr<Index> Index::open(const std::string& dir, IndexOptions opt) {
         fs::create_dirs(dir);
     }
     std::unique_ptr<Index> idx(new Index(dir, std::move(opt)));
-    idx->lock_ = std::make_unique<fs::DirLock>(dir);
+    if (idx->opt_.read_only) {
+        if (!fs::exists(fs::join(dir, kManifest))) throw Error("no index in " + dir);
+        idx->opt_.background_merges = false;
+    } else {
+        idx->lock_ = std::make_unique<fs::DirLock>(dir);
+    }
     idx->load();
     if (idx->opt_.background_merges) idx->merger_ = std::thread([p = idx.get()] { p->merge_thread(); });
     return idx;
@@ -167,6 +172,10 @@ void Index::load() {
         oldest_wal_ = 1;
     }
     mem_ = std::make_unique<MemSegment>(schema_);
+    if (opt_.read_only) {
+        publish_locked();
+        return;
+    }
     delete_unreferenced_files();
 
     // Find existing logs and start a new one after the newest.
@@ -275,7 +284,12 @@ bool Index::remove_locked(std::string_view id, bool log) {
     return found;
 }
 
+void Index::check_writable() const {
+    if (opt_.read_only) throw Error("index is open read-only");
+}
+
 void Index::add(const json::Value& doc) {
+    check_writable();
     std::lock_guard<std::mutex> lk(mu_);
     add_locked(doc, true);
     if (opt_.wal_sync == WalSync::EveryWrite)
@@ -284,16 +298,30 @@ void Index::add(const json::Value& doc) {
         wal_->flush();
 }
 
-void Index::add_batch(const std::vector<json::Value>& docs) {
+std::vector<std::pair<std::size_t, std::string>> Index::add_batch(const std::vector<json::Value>& docs) {
+    check_writable();
     std::lock_guard<std::mutex> lk(mu_);
-    for (const auto& d : docs) add_locked(d, true);
+    std::vector<std::pair<std::size_t, std::string>> errors;
+    for (std::size_t i = 0; i < docs.size(); ++i) {
+        try {
+            add_locked(docs[i], true);
+        } catch (const fs::InjectedFault&) {
+            throw;
+        } catch (const CorruptionError&) {
+            throw;
+        } catch (const Error& e) {
+            errors.emplace_back(i, e.what());
+        }
+    }
     if (opt_.wal_sync == WalSync::EveryWrite)
         wal_->sync();
     else
         wal_->flush();
+    return errors;
 }
 
 bool Index::remove(std::string_view id) {
+    check_writable();
     std::lock_guard<std::mutex> lk(mu_);
     bool found = remove_locked(id, true);
     if (opt_.wal_sync == WalSync::EveryWrite)
@@ -352,6 +380,7 @@ void Index::publish_locked() {
 }
 
 void Index::refresh() {
+    if (opt_.read_only) return;
     std::lock_guard<std::mutex> lk(mu_);
     flush_locked();
     publish_locked();
@@ -363,6 +392,7 @@ std::shared_ptr<const Snapshot> Index::snapshot() const {
 }
 
 void Index::commit() {
+    check_writable();
     std::lock_guard<std::mutex> lk(mu_);
     commit_locked();
 }
@@ -613,6 +643,7 @@ void Index::wait_for_merges() {
 }
 
 void Index::force_merge(std::size_t max_segments) {
+    check_writable();
     std::unique_lock<std::mutex> lk(mu_);
     for (;;) {
         merge_done_cv_.wait(lk, [&] { return merges_running_ == 0; });
