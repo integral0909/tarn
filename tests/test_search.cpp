@@ -284,7 +284,7 @@ TEST(search, keyword_range_and_prefix) {
 }
 
 TEST(search, levenshtein_automaton_matches_dp) {
-    std::mt19937 rng(21);
+    testing::Rng rng(21);
     const char* alpha = "abcde";
     for (int t = 0; t < 300; ++t) {
         std::string w, x;
@@ -311,7 +311,7 @@ TEST(search, fuzzy_and_wand_agree_with_exhaustive) {
     IndexOptions o = opts(R"({"fields":{"body":{"type":"text"}}})");
     o.max_buffered_docs = 700;
     auto idx = Index::open(dir, o);
-    std::mt19937 rng(22);
+    testing::Rng rng(22);
     std::vector<std::string> vocab;
     for (int i = 0; i < 300; ++i) vocab.push_back("w" + std::to_string(i));
     for (int d = 0; d < 3000; ++d) {
@@ -364,7 +364,7 @@ const char* kWords[] = {"run",    "running",     "runs",  "fox",    "foxes",  "b
                         "mist",   "night",       "light", "lights", "bird"};
 const char* kTags[] = {"red", "green", "blue", "black", "white"};
 
-std::string random_text(std::mt19937& rng, int min_words, int max_words) {
+std::string random_text(testing::Rng& rng, int min_words, int max_words) {
     std::string s;
     int n = min_words + static_cast<int>(rng() % static_cast<unsigned>(max_words - min_words + 1));
     for (int i = 0; i < n; ++i) {
@@ -374,7 +374,7 @@ std::string random_text(std::mt19937& rng, int min_words, int max_words) {
     return s;
 }
 
-json::Value random_doc(std::mt19937& rng, const std::string& id) {
+json::Value random_doc(testing::Rng& rng, const std::string& id) {
     json::Value d = json::Value::object();
     d.set("id", id);
     if (rng() % 10) d.set("title", random_text(rng, 1, 4));
@@ -384,11 +384,11 @@ json::Value random_doc(std::mt19937& rng, const std::string& id) {
     return d;
 }
 
-std::string random_word(std::mt19937& rng) {
+std::string random_word(testing::Rng& rng) {
     return kWords[rng() % (sizeof kWords / sizeof kWords[0])];
 }
 
-std::string random_leaf(std::mt19937& rng) {
+std::string random_leaf(testing::Rng& rng) {
     const char* tfields[] = {"title:", "body:", ""};
     std::string f = tfields[rng() % 3];
     switch (rng() % 10) {
@@ -414,7 +414,7 @@ std::string random_leaf(std::mt19937& rng) {
     }
 }
 
-std::string random_query(std::mt19937& rng, int depth = 0) {
+std::string random_query(testing::Rng& rng, int depth = 0) {
     if (depth > 2 || rng() % 3 == 0) return random_leaf(rng);
     std::string a = random_query(rng, depth + 1);
     std::string b = random_query(rng, depth + 1);
@@ -443,7 +443,7 @@ TEST(model, random_queries_match_brute_force_reference) {
     IndexOptions o = opts(kSchema);
     o.max_buffered_docs = 37;
     auto idx = Index::open(dir, o);
-    std::mt19937 rng(23);
+    testing::Rng rng(23);
     std::map<std::string, json::Value> live;
     for (int i = 0; i < 400; ++i) {
         std::string id = std::to_string(rng() % 300);

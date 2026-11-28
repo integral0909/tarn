@@ -508,11 +508,23 @@ SearchResult Searcher::search(const SearchRequest& req) {
             else
                 h.sort_values.emplace_back(v.str);
         }
-        std::string src = snap_->stored(c.doc);
-        json::Value doc = json::parse(src);
-        h.id = doc.get_string("id");
-        if (h.id.empty())
-            if (const auto* idv = doc.find("id"); idv && idv->is_int()) h.id = std::to_string(idv->as_int());
+        // The id comes from doc values; the stored source is only read
+        // when it is returned or needed for highlighting.
+        const Snapshot::Segment* seg = nullptr;
+        for (const auto& sg : snap_->segments())
+            if (c.doc >= sg.base && c.doc < sg.base + sg.core->doc_count()) seg = &sg;
+        DocId local = static_cast<DocId>(c.doc - seg->base);
+        if (const KeywordValues* ids = seg->core->keyword_values(Schema::kIdField)) {
+            std::int64_t o = ids->ord(local);
+            if (o >= 0) h.id = std::string(ids->value(static_cast<std::uint32_t>(o)));
+        }
+        if (!req.load_source && req.highlight.empty()) {
+            res.hits.push_back(std::move(h));
+            continue;
+        }
+        std::string src = seg->core->stored(local);
+        json::Value doc = req.highlight.empty() ? json::Value() : json::parse(src);
+        if (h.id.empty() && !req.highlight.empty()) h.id = doc.get_string("id");
         for (const auto& fname : req.highlight) {
             const FieldDef* def = schema.field(fname);
             if (!def || def->type != FieldType::Text) continue;

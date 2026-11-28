@@ -1,4 +1,5 @@
 #include <atomic>
+#include <cstdint>
 #include <map>
 #include <random>
 #include <set>
@@ -32,7 +33,7 @@ TEST(concurrency, readers_and_writer_stress) {
     std::atomic<long> searches{0};
 
     std::thread writer([&] {
-        std::mt19937 rng(31);
+        testing::Rng rng(31);
         std::map<int, int> version;
         for (int i = 0; i < 4000; ++i) {
             int id = static_cast<int>(rng() % 500);
@@ -58,7 +59,7 @@ TEST(concurrency, readers_and_writer_stress) {
         readers.emplace_back([&, r] {
             std::map<std::string, double> seen_version;
             std::uint64_t last_snapshot = 0;
-            std::mt19937 rng(100 + static_cast<unsigned>(r));
+            testing::Rng rng(100 + static_cast<unsigned>(r));
             while (!done) {
                 auto snap = idx->snapshot();
                 if (snap->version() < last_snapshot) ++errors;

@@ -1,6 +1,7 @@
 #include "index/merger.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <queue>
 #include <set>
 

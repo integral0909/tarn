@@ -1,7 +1,9 @@
 #include "analysis/analyzer.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <iterator>
+#include <unordered_map>
 
 #include "analysis/porter2.h"
 #include "analysis/unicode.h"
@@ -28,6 +30,16 @@ constexpr std::string_view kStopWords[] = {
     "what",    "when",   "where",  "which",      "while",      "who",     "whom",    "why",       "with",    "would",
     "you",     "your",   "yours",  "yourself",   "yourselves", "will",    "just",
 };
+
+// Stemming is the most expensive filter, and word frequencies are skewed,
+// so each thread keeps a bounded cache of recent results.
+const std::string& stem_cached(const std::string& word) {
+    thread_local std::unordered_map<std::string, std::string> cache;
+    auto it = cache.find(word);
+    if (it != cache.end()) return it->second;
+    if (cache.size() > 200000) cache.clear();
+    return cache.emplace(word, porter2_stem(word)).first->second;
+}
 
 }  // namespace
 
@@ -64,6 +76,19 @@ AnalyzerConfig Analyzer::named(std::string_view name) {
 
 std::string Analyzer::normalize(std::string_view term) const {
     std::string s(term);
+    bool ascii = true;
+    for (char c : s)
+        if (static_cast<unsigned char>(c) >= 0x80) {
+            ascii = false;
+            break;
+        }
+    if (ascii) {
+        // Fast path: ASCII has no accents and simple case folding.
+        if (cfg_.lowercase)
+            for (char& c : s)
+                if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        return s;
+    }
     if (cfg_.lowercase) s = unicode::fold_case(s);
     if (cfg_.fold_accents) s = unicode::fold_accents(s);
     return s;
@@ -83,7 +108,7 @@ void Analyzer::analyze(std::string_view text, std::vector<Token>& out, std::uint
         Token& t = out[i];
         t.text = normalize(t.text);
         if (cfg_.stop_words && is_english_stop_word(t.text)) continue;
-        if (cfg_.stem) t.text = porter2_stem(t.text);
+        if (cfg_.stem) t.text = stem_cached(t.text);
         if (w != i) out[w] = std::move(t);
         ++w;
     }

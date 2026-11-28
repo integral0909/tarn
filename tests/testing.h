@@ -4,8 +4,10 @@
 // record failures and continue, REQUIRE macros stop the current case.
 
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <functional>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -29,6 +31,17 @@ struct Registrar {
 };
 
 struct RequireFailed {};
+
+// 32-bit random generator with the same result type on every platform
+// (std::mt19937::result_type is 64 bits wide on some libraries).
+struct Rng {
+    using result_type = std::uint32_t;
+    explicit Rng(std::uint32_t seed) : engine(seed) {}
+    static constexpr result_type min() { return 0; }
+    static constexpr result_type max() { return 0xFFFFFFFFu; }
+    result_type operator()() { return static_cast<result_type>(engine()); }
+    std::mt19937 engine;
+};
 
 template <class A, class B>
 std::string describe(const A& a, const B& b) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -95,6 +96,8 @@ private:
     DocId doc_ = 0;
     std::uint32_t freq_ = 0;
     bool first_ = true;
+    std::vector<std::size_t> order_;
+    std::vector<const std::vector<std::uint32_t>*> pos_;
 };
 
 // Constant-score iteration over a precomputed bit set.

@@ -1,8 +1,12 @@
 #include "search/query_parser.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <memory>
+#include <optional>
 
 namespace tarn {
 

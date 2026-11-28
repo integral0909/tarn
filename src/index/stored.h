@@ -46,7 +46,8 @@ private:
         std::uint32_t first;
         std::uint64_t offset;
     };
-    void read_chunk(std::size_t c, std::vector<std::string>& docs) const;
+    // Decompresses chunk c into data; offsets gets n + 1 entries.
+    void read_chunk(std::size_t c, std::string& data, std::vector<std::size_t>& offsets) const;
     const unsigned char* data_;
     std::size_t end_;
     std::uint32_t count_ = 0;
@@ -54,7 +55,8 @@ private:
     // One-chunk cache: consecutive lookups often hit the same chunk.
     mutable std::mutex mu_;
     mutable std::size_t cached_ = static_cast<std::size_t>(-1);
-    mutable std::vector<std::string> cache_;
+    mutable std::string cache_;
+    mutable std::vector<std::size_t> cache_offsets_;
 };
 
 }  // namespace tarn

@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <cstdint>
 #include <map>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -18,7 +20,7 @@
 using namespace tarn;
 
 TEST(codec, bitpack_all_widths) {
-    std::mt19937 rng(1);
+    testing::Rng rng(1);
     for (int bits = 0; bits <= 32; ++bits) {
         std::uint32_t in[128];
         std::uint64_t maxv = bits == 32 ? 0xFFFFFFFFull : ((1ull << bits) - 1);
@@ -52,7 +54,7 @@ TEST(codec, packed_ints_random_access) {
 }
 
 TEST(codec, lz_round_trips) {
-    std::mt19937 rng(3);
+    testing::Rng rng(3);
     std::vector<std::string> inputs = {"", "a", "abcd", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                                        std::string(100000, 'x')};
     std::string text;
@@ -78,7 +80,7 @@ TEST(codec, lz_rejects_garbage) {
     std::string c = lz::compress(text);
     CHECK_THROWS(lz::decompress(c, text.size() + 1));
     CHECK_THROWS(lz::decompress(c.substr(0, c.size() / 2), text.size()));
-    std::mt19937 rng(4);
+    testing::Rng rng(4);
     int threw = 0;
     for (int t = 0; t < 200; ++t) {
         std::string bad = c;
@@ -150,7 +152,7 @@ struct TermPostings {
     std::vector<std::uint32_t> positions;
 };
 
-TermPostings random_postings(std::mt19937& rng, std::size_t n, std::uint32_t universe) {
+TermPostings random_postings(testing::Rng& rng, std::size_t n, std::uint32_t universe) {
     std::set<DocId> s;
     while (s.size() < n) s.insert(rng() % universe);
     TermPostings p;
@@ -169,7 +171,7 @@ TermPostings random_postings(std::mt19937& rng, std::size_t n, std::uint32_t uni
 
 TEST(codec, postings_round_trip_and_skipping) {
     std::string dir = testing::temp_dir("postings");
-    std::mt19937 rng(5);
+    testing::Rng rng(5);
     std::vector<std::size_t> sizes = {1, 2, 127, 128, 129, 255, 256, 257, 1000, 5000};
     std::vector<TermPostings> lists;
     std::vector<TermMeta> metas;
@@ -260,7 +262,7 @@ TEST(codec, postings_round_trip_and_skipping) {
 
 TEST(codec, termdict_lookup_and_enum) {
     std::string dir = testing::temp_dir("termdict");
-    std::mt19937 rng(6);
+    testing::Rng rng(6);
     std::map<std::uint32_t, std::map<std::string, TermMeta>> want;
     for (std::uint32_t f : {1u, 4u, 9u}) {
         for (int i = 0; i < (f == 4 ? 5 : 1000); ++i) {
@@ -337,7 +339,7 @@ TEST(codec, termdict_lookup_and_enum) {
 
 TEST(codec, stored_fields_round_trip) {
     std::string dir = testing::temp_dir("stored");
-    std::mt19937 rng(7);
+    testing::Rng rng(7);
     std::vector<std::string> docs;
     for (int i = 0; i < 3000; ++i) {
         std::string d = "{\"id\":\"" + std::to_string(i) + "\",\"body\":\"";

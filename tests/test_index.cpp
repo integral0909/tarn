@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <map>
 #include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -293,7 +295,7 @@ TEST(merge, force_merge_keeps_content) {
     std::string dir = testing::temp_dir("fmerge");
     auto idx = Index::open(dir, quiet());
     std::map<std::string, std::string> want;
-    std::mt19937 rng(11);
+    testing::Rng rng(11);
     for (int round = 0; round < 6; ++round) {
         for (int i = 0; i < 40; ++i) {
             std::string id = std::to_string(rng() % 150);
@@ -385,7 +387,7 @@ std::size_t run_ops(Index& idx, const std::vector<Op>& ops) {
 }  // namespace
 
 TEST(recovery, crash_at_every_write_point) {
-    std::mt19937 rng(12);
+    testing::Rng rng(12);
     std::vector<Op> ops;
     for (int i = 0; i < 40; ++i) {
         int r = static_cast<int>(rng() % 10);

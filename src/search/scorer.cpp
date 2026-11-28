@@ -39,13 +39,19 @@ std::uint64_t PhraseScorer::cost() const {
 }
 
 DocId PhraseScorer::align(DocId target) {
+    if (order_.empty()) {
+        // Lead with the rarest term.
+        for (std::size_t i = 0; i < its_.size(); ++i) order_.push_back(i);
+        std::sort(order_.begin(), order_.end(),
+                  [&](std::size_t a, std::size_t b) { return its_[a]->df() < its_[b]->df(); });
+    }
     // Leapfrog until all iterators agree, then check positions.
     for (;;) {
-        DocId d = its_[0]->advance(target);
+        DocId d = its_[order_[0]]->advance(target);
         if (d == kNoMoreDocs) return doc_ = kNoMoreDocs;
         bool agree = true;
-        for (std::size_t i = 1; i < its_.size(); ++i) {
-            DocId o = its_[i]->advance(d);
+        for (std::size_t k = 1; k < its_.size(); ++k) {
+            DocId o = its_[order_[k]]->advance(d);
             if (o == kNoMoreDocs) return doc_ = kNoMoreDocs;
             if (o != d) {
                 target = o;
@@ -80,10 +86,13 @@ DocId PhraseScorer::advance(DocId t) {
 std::uint32_t PhraseScorer::compute_freq() {
     // Positions of the first term anchor the phrase; every other term needs
     // an occurrence within slop of its expected position.
-    std::vector<std::vector<std::uint32_t>> pos(its_.size());
-    for (std::size_t i = 0; i < its_.size(); ++i) pos[i] = its_[i]->positions();
+    // positions() returns a reference that stays valid until the same
+    // iterator moves, so no copies are needed.
+    pos_.resize(its_.size());
+    for (std::size_t i = 0; i < its_.size(); ++i) pos_[i] = &its_[i]->positions();
+    const auto& pos = pos_;
     std::uint32_t freq = 0;
-    for (std::uint32_t s : pos[0]) {
+    for (std::uint32_t s : *pos[0]) {
         bool ok = true;
         for (std::size_t i = 1; i < its_.size() && ok; ++i) {
             std::int64_t want = static_cast<std::int64_t>(s) + offsets_[i] - offsets_[0];
@@ -93,9 +102,9 @@ std::uint32_t PhraseScorer::compute_freq() {
                 ok = false;
                 break;
             }
-            auto it = std::lower_bound(pos[i].begin(), pos[i].end(),
+            auto it = std::lower_bound(pos[i]->begin(), pos[i]->end(),
                                        static_cast<std::uint32_t>(std::max<std::int64_t>(lo, 0)));
-            ok = it != pos[i].end() && static_cast<std::int64_t>(*it) <= hi;
+            ok = it != pos[i]->end() && static_cast<std::int64_t>(*it) <= hi;
         }
         if (ok) ++freq;
     }

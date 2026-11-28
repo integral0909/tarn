@@ -3,6 +3,7 @@
 // Block-max WAND (Ding and Suel, 2011). See docs/internals.md.
 
 #include <algorithm>
+#include <vector>
 
 namespace tarn {
 

@@ -63,27 +63,21 @@ StoredReader::StoredReader(const unsigned char* file_data, std::size_t body_end)
     }
 }
 
-void StoredReader::read_chunk(std::size_t c, std::vector<std::string>& docs) const {
+void StoredReader::read_chunk(std::size_t c, std::string& data, std::vector<std::size_t>& offsets) const {
     std::uint64_t off = chunks_[c].offset;
     ByteReader r(data_ + off, end_ - off);
     std::uint64_t n = r.get_varint();
     if (n > 1u << 24) throw CorruptionError("stored: chunk too large");
-    std::vector<std::uint64_t> lens(n);
+    offsets.assign(1, 0);
     std::uint64_t total = 0;
-    for (auto& l : lens) {
-        l = r.get_varint();
-        total += l;
+    for (std::uint64_t i = 0; i < n; ++i) {
+        total += r.get_varint();
+        offsets.push_back(static_cast<std::size_t>(total));
     }
     std::uint64_t raw = r.get_varint();
     std::uint64_t comp = r.get_varint();
     if (raw != total || raw > (1u << 30)) throw CorruptionError("stored: chunk size mismatch");
-    std::string data = lz::decompress(r.get_bytes(static_cast<std::size_t>(comp)), static_cast<std::size_t>(raw));
-    docs.clear();
-    std::size_t p = 0;
-    for (auto l : lens) {
-        docs.emplace_back(data.substr(p, static_cast<std::size_t>(l)));
-        p += static_cast<std::size_t>(l);
-    }
+    data = lz::decompress(r.get_bytes(static_cast<std::size_t>(comp)), static_cast<std::size_t>(raw));
 }
 
 std::string StoredReader::get(DocId doc) const {
@@ -94,22 +88,25 @@ std::string StoredReader::get(DocId doc) const {
     std::size_t c = static_cast<std::size_t>(it - chunks_.begin()) - 1;
     std::lock_guard<std::mutex> lk(mu_);
     if (cached_ != c) {
-        read_chunk(c, cache_);
+        cached_ = static_cast<std::size_t>(-1);
+        read_chunk(c, cache_, cache_offsets_);
         cached_ = c;
     }
     std::size_t i = doc - chunks_[c].first;
-    if (i >= cache_.size()) throw CorruptionError("stored: doc missing from chunk");
-    return cache_[i];
+    if (i + 1 >= cache_offsets_.size()) throw CorruptionError("stored: doc missing from chunk");
+    return cache_.substr(cache_offsets_[i], cache_offsets_[i + 1] - cache_offsets_[i]);
 }
 
 void StoredReader::verify() const {
-    std::vector<std::string> docs;
+    std::string data;
+    std::vector<std::size_t> offsets;
     std::uint64_t total = 0;
     for (std::size_t c = 0; c < chunks_.size(); ++c) {
-        read_chunk(c, docs);
+        read_chunk(c, data, offsets);
+        std::size_t n = offsets.size() - 1;
         std::uint32_t next_first = c + 1 < chunks_.size() ? chunks_[c + 1].first : count_;
-        if (docs.size() != next_first - chunks_[c].first) throw CorruptionError("stored: chunk doc count mismatch");
-        total += docs.size();
+        if (n != next_first - chunks_[c].first) throw CorruptionError("stored: chunk doc count mismatch");
+        total += n;
     }
     if (total != count_) throw CorruptionError("stored: total doc count mismatch");
 }

@@ -1,7 +1,11 @@
 #include "server/api.h"
 
 #include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <map>
+#include <vector>
 
 #include "search/query_parser.h"
 

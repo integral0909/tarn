@@ -15,6 +15,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 set(TARN_WARNINGS -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  # These GCC diagnostics report false positives on standard library code
+  # (std::optional, iterator adaptors) at higher optimization levels.
+  list(APPEND TARN_WARNINGS -Wno-maybe-uninitialized)
+  if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 13)
+    list(APPEND TARN_WARNINGS -Wno-dangling-reference)
+  endif()
+endif()
 if(TARN_WERROR)
   list(APPEND TARN_WARNINGS -Werror)
 endif()

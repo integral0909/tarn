@@ -11,7 +11,7 @@ namespace tarn::lz {
 namespace {
 
 constexpr int kMinMatch = 4;
-constexpr int kHashBits = 14;
+constexpr int kHashBits = 12;
 constexpr std::size_t kMaxOffset = 65535;
 
 inline std::uint32_t read32(const char* p) {
@@ -52,7 +52,9 @@ std::string compress(std::string_view in) {
     out.reserve(in.size() / 2 + 16);
     const char* base = in.data();
     std::size_t n = in.size();
-    std::vector<std::int64_t> table(1u << kHashBits, -1);
+    // Reused per thread; clearing 16 KB is cheaper than allocating.
+    thread_local std::vector<std::int64_t> table;
+    table.assign(1u << kHashBits, -1);
     std::size_t anchor = 0;
     std::size_t i = 0;
     while (n >= kMinMatch && i + kMinMatch <= n) {
@@ -86,8 +88,11 @@ std::string compress(std::string_view in) {
 }
 
 std::string decompress(std::string_view in, std::size_t expected_size) {
+    // The output has some slack at the end so that short copies can move
+    // 16 bytes at a time; it is trimmed before returning.
+    constexpr std::size_t kSlack = 32;
     std::string out;
-    out.resize(expected_size);
+    out.resize(expected_size + kSlack);
     std::size_t op = 0;
     std::size_t ip = 0;
     const auto* src = reinterpret_cast<const unsigned char*>(in.data());
@@ -105,11 +110,15 @@ std::string decompress(std::string_view in, std::size_t expected_size) {
         }
         return len;
     };
+    char* base = out.data();
     while (ip < n) {
         unsigned char token = src[ip++];
         std::size_t lit = read_len(token >> 4);
         if (lit > n - ip || lit > expected_size - op) throw CorruptionError("lz: literal overrun");
-        std::memcpy(out.data() + op, src + ip, lit);
+        if (lit <= 16 && n - ip >= 16)
+            std::memcpy(base + op, src + ip, 16);
+        else
+            std::memcpy(base + op, src + ip, lit);
         op += lit;
         ip += lit;
         if (ip >= n) {
@@ -122,12 +131,19 @@ std::string decompress(std::string_view in, std::size_t expected_size) {
         std::size_t mlen = read_len(token & 15) + kMinMatch;
         if (offset == 0 || offset > op) throw CorruptionError("lz: bad match offset");
         if (mlen > expected_size - op) throw CorruptionError("lz: match overrun");
-        char* dst = out.data() + op;
+        char* dst = base + op;
         const char* from = dst - offset;
-        for (std::size_t k = 0; k < mlen; ++k) dst[k] = from[k];  // may overlap
+        if (offset >= 16) {
+            for (std::size_t k = 0; k < mlen; k += 16) std::memcpy(dst + k, from + k, 16);
+        } else if (offset >= 8) {
+            for (std::size_t k = 0; k < mlen; k += 8) std::memcpy(dst + k, from + k, 8);
+        } else {
+            for (std::size_t k = 0; k < mlen; ++k) dst[k] = from[k];  // overlapping copy repeats the pattern
+        }
         op += mlen;
     }
     if (op != expected_size) throw CorruptionError("lz: size mismatch");
+    out.resize(expected_size);
     return out;
 }
 
