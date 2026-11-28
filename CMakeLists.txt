@@ -65,6 +65,10 @@ foreach(group ${TARN_TEST_GROUPS})
   add_test(NAME ${group} COMMAND tarn_tests ${group})
 endforeach()
 
+if(TARGET tarn)
+  add_test(NAME cli COMMAND sh ${CMAKE_SOURCE_DIR}/tests/cli_test.sh $<TARGET_FILE:tarn>)
+endif()
+
 if(TARN_BUILD_BENCH AND EXISTS ${CMAKE_SOURCE_DIR}/bench/bench.cpp)
   add_executable(tarn_bench ${CMAKE_SOURCE_DIR}/bench/bench.cpp)
   target_compile_options(tarn_bench PRIVATE ${TARN_WARNINGS})

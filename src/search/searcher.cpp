@@ -482,7 +482,9 @@ SearchResult Searcher::search(const SearchRequest& req) {
             for (const auto& [o, n] : seg_counts[f])
                 facet_counts[f][std::string(fkv[f]->value(static_cast<std::uint32_t>(o)))] += n;
     }
-    res.total_exact = !use_wand;
+    // WAND only skips documents once the heap is full, so the count is
+    // exact when fewer than k + offset documents matched.
+    res.total_exact = !use_wand || res.total < want;
 
     std::vector<Candidate> ranked;
     while (!heap.empty()) {

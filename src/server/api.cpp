@@ -1,5 +1,6 @@
 #include "server/api.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -265,31 +266,48 @@ void ApiServer::refresh_loop() {
 
 http::Response ApiServer::docs_post(const http::Request& req) {
     std::vector<json::Value> docs;
+    std::vector<std::size_t> positions;  // input position of each parsed doc
+    std::vector<std::pair<std::size_t, std::string>> errors;
     std::string_view body = req.body;
     std::size_t first = body.find_first_not_of(" \t\r\n");
     if (first == std::string_view::npos) return error(400, "empty body");
     if (body[first] == '[') {
         json::Value arr = json::parse(body);
-        for (const auto& d : arr.as_array()) docs.push_back(d);
+        for (const auto& d : arr.as_array()) {
+            positions.push_back(docs.size());
+            docs.push_back(d);
+        }
     } else {
-        // One object, or newline-delimited objects.
+        // One object, or newline-delimited objects. Lines that are not
+        // valid JSON are reported and skipped.
         std::size_t pos = 0;
+        std::size_t n = 0;
         while (pos < body.size()) {
             std::size_t nl = body.find('\n', pos);
             if (nl == std::string_view::npos) nl = body.size();
             std::string_view line = body.substr(pos, nl - pos);
-            if (line.find_first_not_of(" \t\r") != std::string_view::npos) docs.push_back(json::parse(line));
             pos = nl + 1;
+            if (line.find_first_not_of(" \t\r") == std::string_view::npos) continue;
+            try {
+                docs.push_back(json::parse(line));
+                positions.push_back(n);
+            } catch (const json::ParseError& e) {
+                errors.emplace_back(n, e.what());
+            }
+            ++n;
         }
     }
-    auto errors = index_.add_batch(docs);
+    auto rejected = index_.add_batch(docs);
+    for (const auto& [i, msg] : rejected) errors.emplace_back(positions[i], msg);
+    std::sort(errors.begin(), errors.end());
+    std::size_t indexed = docs.size() - rejected.size();
     dirty_ = true;
     if (req.param("refresh") == "true") {
         index_.refresh();
         dirty_ = false;
     }
     json::Value v = json::Value::object();
-    v.set("indexed", docs.size() - errors.size());
+    v.set("indexed", indexed);
     json::Value errs = json::Value::array();
     for (const auto& [i, msg] : errors) {
         json::Value e = json::Value::object();
