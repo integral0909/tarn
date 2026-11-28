@@ -250,7 +250,7 @@ exact (`"eq"`) unless block-max WAND skipped documents (`"gte"`); pass
 
 ## Testing
 
-`ctest` runs 72 C++ test cases in 17 groups plus a shell test of the CLI.
+`ctest` runs 75 C++ test cases in 17 groups plus a shell test of the CLI.
 The test framework is in `tests/testing.h`; `build/tarn_tests <group>`
 runs one group and `--list` lists the cases.
 

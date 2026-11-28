@@ -472,3 +472,37 @@ TEST(recovery, crash_during_merge_and_commit_keeps_data) {
         std::filesystem::remove_all(dir);
     }
 }
+
+TEST(index, old_snapshot_survives_merge_and_commit) {
+    std::string dir = testing::temp_dir("isolation");
+    auto idx = Index::open(dir, quiet());
+    for (int i = 0; i < 30; ++i) {
+        idx->add(doc(std::to_string(i), "word" + std::to_string(i % 3)));
+        if (i % 10 == 9) idx->refresh();
+    }
+    idx->commit();
+    auto old = idx->snapshot();
+    REQUIRE_EQ(old->segments().size(), 3u);
+    idx->remove("4");
+    idx->force_merge(1);
+    idx->refresh();
+    idx->commit();
+    // The merged-away segments are gone from the index but the old
+    // snapshot still reads them, including the now deleted document.
+    CHECK_EQ(idx->snapshot()->segments().size(), 1u);
+    CHECK_EQ(idx->snapshot()->live_count(), 29u);
+    CHECK_EQ(old->live_count(), 30u);
+    REQUIRE(old->get("4").has_value());
+    CHECK(old->get("4")->find("word1") != std::string::npos);
+    CHECK_EQ(df(*old, "body", "word1"), 10u);
+    std::size_t before = 0;
+    for (const auto& n : fs::list_dir(dir))
+        if (n[0] == '_') ++before;
+    CHECK(before > 6);
+    old.reset();  // last reference: the old segment files are deleted now
+    std::size_t after = 0;
+    for (const auto& n : fs::list_dir(dir))
+        if (n[0] == '_') ++after;
+    CHECK_EQ(after, 6u);
+    CHECK(Index::check(dir).empty());
+}

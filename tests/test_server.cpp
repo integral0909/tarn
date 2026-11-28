@@ -276,3 +276,14 @@ TEST(http, auto_refresh_and_concurrent_clients) {
     auto r = c.request("GET", "/search?q=*&facet=tag:10&k=0");
     CHECK_EQ(r.json().find("facets")->find("tag")->find("values")->size(), static_cast<std::size_t>(threads));
 }
+
+TEST(http, stop_does_not_wait_for_idle_connections) {
+    Fixture f;
+    Client idle(f.server->port());
+    REQUIRE(idle.ok());
+    CHECK_EQ(idle.request("GET", "/health").status, 200);  // connection stays open
+    auto t0 = std::chrono::steady_clock::now();
+    f.server->stop();
+    auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    CHECK(ms < 2000);
+}

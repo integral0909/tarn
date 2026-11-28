@@ -100,6 +100,18 @@ TEST(parser, stop_words_and_empty) {
     CHECK_EQ(parsed(s, "body:fox -body:the"), std::string("body:fox"));
 }
 
+TEST(parser, escapes_and_unicode) {
+    Schema s = Schema::from_json(json::parse(kSchema));
+    CHECK_EQ(parsed(s, "tag:a\\:b"), std::string("tag:a:b"));
+    CHECK_EQ(parsed(s, "tag:\"say \\\"hi\\\"\""), std::string("tag:say \"hi\""));
+    CHECK_EQ(parsed(s, "tag:x\\*"), std::string("tag:x*"));  // escaped star is not a prefix query
+    CHECK(QueryParser(s).parse("tag:x\\*")->kind == Query::Kind::Term);
+    CHECK_EQ(parsed(s, "title:Caf\xC3\xA9"), std::string("title:cafe"));
+    CHECK_EQ(parsed(s, "title:\xCE\xA3\xCE\x9F\xCE\xA6\xCE\x9F\xCE\xA3"),
+             std::string("title:\xCF\x83\xCE\xBF\xCF\x86\xCE\xBF\xCF\x83"));
+    CHECK_EQ(parsed(s, "title:\xE4\xB8\xAD\xE6\x96\x87"), std::string("title:\"\xE4\xB8\xAD \xE6\x96\x87\""));
+}
+
 TEST(parser, errors) {
     Schema s = Schema::from_json(json::parse(kSchema));
     QueryParser p(s);

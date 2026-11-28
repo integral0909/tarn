@@ -282,10 +282,17 @@ void Server::serve_connection(int fd) {
             break;
         }
         if (used == 0) {
-            if (!running_) break;
-            pollfd p{fd, POLLIN, 0};
-            int pr = ::poll(&p, 1, opt_.idle_timeout_ms);
-            if (pr <= 0) break;  // idle timeout or error
+            // Wait in short slices so that stop() does not have to wait for
+            // idle keep-alive connections to time out.
+            int waited = 0;
+            int pr = 0;
+            while (running_ && waited < opt_.idle_timeout_ms) {
+                pollfd p{fd, POLLIN, 0};
+                pr = ::poll(&p, 1, 100);
+                if (pr != 0) break;
+                waited += 100;
+            }
+            if (pr <= 0) break;  // idle timeout, shutdown or error
             ssize_t n = ::recv(fd, tmp, sizeof tmp, 0);
             if (n <= 0) break;
             buf.append(tmp, static_cast<std::size_t>(n));
