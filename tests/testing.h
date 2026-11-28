@@ -62,8 +62,8 @@ std::string describe(const A& a, const B& b) {
 
 #define CHECK_EQ(a, b)                                                                               \
     do {                                                                                             \
-        const auto& check_a_ = (a);                                                                  \
-        const auto& check_b_ = (b);                                                                  \
+        const auto check_a_ = (a);                                                                   \
+        const auto check_b_ = (b);                                                                   \
         if (!(check_a_ == check_b_))                                                                 \
             ::testing::fail(__FILE__, __LINE__,                                                      \
                             "CHECK_EQ(" #a ", " #b "): " + ::testing::describe(check_a_, check_b_)); \
@@ -71,8 +71,8 @@ std::string describe(const A& a, const B& b) {
 
 #define REQUIRE_EQ(a, b)                                                                               \
     do {                                                                                               \
-        const auto& check_a_ = (a);                                                                    \
-        const auto& check_b_ = (b);                                                                    \
+        const auto check_a_ = (a);                                                                     \
+        const auto check_b_ = (b);                                                                     \
         if (!(check_a_ == check_b_)) {                                                                 \
             ::testing::fail(__FILE__, __LINE__,                                                        \
                             "REQUIRE_EQ(" #a ", " #b "): " + ::testing::describe(check_a_, check_b_)); \
