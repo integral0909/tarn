@@ -52,7 +52,7 @@ target_compile_definitions(tarn_tests PRIVATE TARN_TEST_DATA_DIR="${CMAKE_SOURCE
 target_link_libraries(tarn_tests PRIVATE tarn_core)
 
 # One CTest entry per test group so failures are easy to locate.
-set(TARN_TEST_GROUPS utf8 crc json tokenizer unicode analyzer stemmer codec)
+set(TARN_TEST_GROUPS utf8 crc json tokenizer unicode analyzer stemmer codec index merge recovery)
 foreach(group ${TARN_TEST_GROUPS})
   add_test(NAME ${group} COMMAND tarn_tests ${group})
 endforeach()
