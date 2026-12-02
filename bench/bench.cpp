@@ -50,10 +50,12 @@ struct Stats {
 
 Stats summarize(std::vector<double> v, double hits) {
     std::sort(v.begin(), v.end());
-    auto pct = [&](double p) { return v[std::min(v.size() - 1, static_cast<std::size_t>(p * (v.size() - 1) + 0.5))]; };
+    auto pct = [&](double p) {
+        return v[std::min(v.size() - 1, static_cast<std::size_t>(p * static_cast<double>(v.size() - 1) + 0.5))];
+    };
     double sum = 0;
     for (double x : v) sum += x;
-    return {pct(0.5), pct(0.9), pct(0.99), sum / v.size(), hits};
+    return {pct(0.5), pct(0.9), pct(0.99), sum / static_cast<double>(v.size()), hits};
 }
 
 std::uint64_t dir_bytes(const std::string& dir) {
@@ -117,19 +119,19 @@ int main(int argc, char** argv) {
         std::printf("## Indexing\n\n");
         std::printf("| metric | value |\n|---|---|\n");
         std::printf("| documents | %zu |\n", docs);
-        std::printf("| corpus size | %.1f MB |\n", raw_bytes / 1e6);
+        std::printf("| corpus size | %.1f MB |\n", static_cast<double>(raw_bytes) / 1e6);
         std::printf("| index + commit time | %.2f s |\n", index_ms / 1000);
-        std::printf("| throughput | %.0f docs/s, %.1f MB/s |\n", docs / (index_ms / 1000),
-                    raw_bytes / 1e6 / (index_ms / 1000));
+        std::printf("| throughput | %.0f docs/s, %.1f MB/s |\n", static_cast<double>(docs) / (index_ms / 1000),
+                    static_cast<double>(raw_bytes) / 1e6 / (index_ms / 1000));
         std::printf("| time incl. background merges | %.2f s |\n", total_ms / 1000);
         std::printf("| segments after merges | %zu |\n", st.segments.size());
-        std::printf("| index size | %.1f MB (%.0f%% of input) |\n", dir_bytes(dir) / 1e6,
-                    100.0 * dir_bytes(dir) / raw_bytes);
+        std::printf("| index size | %.1f MB (%.0f%% of input) |\n", static_cast<double>(dir_bytes(dir)) / 1e6,
+                    100.0 * static_cast<double>(dir_bytes(dir)) / static_cast<double>(raw_bytes));
         auto m0 = Clock::now();
         idx->force_merge(1);
         idx->commit();
         std::printf("| force merge to 1 segment | %.2f s |\n", ms_since(m0) / 1000);
-        std::printf("| index size, 1 segment | %.1f MB |\n", dir_bytes(dir) / 1e6);
+        std::printf("| index size, 1 segment | %.1f MB |\n", static_cast<double>(dir_bytes(dir)) / 1e6);
         auto c0 = Clock::now();
         auto problems = Index::check(dir);
         std::printf("| `check` (all checksums + decode) | %.2f s, %zu problems |\n\n", ms_since(c0) / 1000,
@@ -168,8 +170,8 @@ int main(int argc, char** argv) {
     std::sort(by_df.rbegin(), by_df.rend());
     auto band = [&](double lo, double hi) {
         std::vector<std::string> out;
-        std::size_t a = static_cast<std::size_t>(lo * by_df.size());
-        std::size_t b = static_cast<std::size_t>(hi * by_df.size());
+        std::size_t a = static_cast<std::size_t>(lo * static_cast<double>(by_df.size()));
+        std::size_t b = static_cast<std::size_t>(hi * static_cast<double>(by_df.size()));
         for (std::size_t i = a; i < b && i < by_df.size(); ++i) out.push_back(by_df[i].second);
         return out;
     };

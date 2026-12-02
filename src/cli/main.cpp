@@ -154,7 +154,8 @@ int cmd_index(const Args& a) {
     if (!a.has("no-commit")) idx->commit();
     double secs = seconds_since(t0);
     std::printf("indexed %zu documents (%zu rejected) in %.2f s, %.0f docs/s, %.1f MB/s\n", ok, bad, secs,
-                ok / std::max(secs, 1e-9), bytes / 1e6 / std::max(secs, 1e-9));
+                static_cast<double>(ok) / std::max(secs, 1e-9),
+                static_cast<double>(bytes) / 1e6 / std::max(secs, 1e-9));
     return bad ? 2 : 0;
 }
 
@@ -235,7 +236,7 @@ int cmd_stats(const Args& a) {
     }
     std::printf("documents   %llu live, %llu deleted\n", static_cast<unsigned long long>(st.docs - st.deleted),
                 static_cast<unsigned long long>(st.deleted));
-    std::printf("size        %.2f MB in %zu segments\n", st.bytes / 1e6, st.segments.size());
+    std::printf("size        %.2f MB in %zu segments\n", static_cast<double>(st.bytes) / 1e6, st.segments.size());
     std::printf("commit      generation %llu\n", static_cast<unsigned long long>(st.commit_generation));
     std::printf("\n%-10s %10s %10s %12s\n", "segment", "docs", "deleted", "bytes");
     for (const auto& s : st.segments)

@@ -12,12 +12,14 @@
 
 namespace tarn::json {
 
+// Declared before the Array and Object aliases so that GCC's -Wshadow
+// does not see the enumerators as shadowing them.
+enum class Type { Null, Bool, Number, String, Array, Object };
+
 class Value;
 using Array = std::vector<Value>;
 using Member = std::pair<std::string, Value>;
 using Object = std::vector<Member>;  // keeps insertion order
-
-enum class Type { Null, Bool, Number, String, Array, Object };
 
 // A JSON value. Numbers keep an exact int64 when the literal was an
 // integer that fits, and a double otherwise.
